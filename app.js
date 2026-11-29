@@ -55,7 +55,7 @@
   }
 
   // ================================================================ tabs
-  const TABS = ["next", "stats", "quests", "diaries", "pvm", "slayer", "potions", "trees", "pets", "guilds", "alch"];
+  const TABS = ["next", "stats", "quests", "diaries", "pvm", "slayer", "potions", "trees", "pets", "guilds", "fairy", "alch"];
   function showTab(tab, push) {
     if (!TABS.includes(tab)) tab = "next";
     state.ui.tab = tab;
@@ -109,7 +109,7 @@
   }
 
   // expanding rows: remember which are open per list
-  const openRows = { quest: new Set(), diary: new Set(), pvm: new Set(), potion: new Set(), tree: new Set(), slayer: new Set(), pet: new Set(), guild: new Set() };
+  const openRows = { quest: new Set(), diary: new Set(), pvm: new Set(), potion: new Set(), tree: new Set(), slayer: new Set(), pet: new Set(), guild: new Set(), fairy: new Set() };
   function wireList(el, kind, onTick) {
     el.onclick = (e) => {
       const item = e.target.closest(".item");
@@ -901,6 +901,50 @@
   }
   wireList($("guild-list"), "guild", () => {});
 
+  // ================================================================ FAIRY RINGS
+  function renderFairy() {
+    const a = account;
+    const f = state.ui.fairy || "all";
+    const search = $("fairy-search").value.trim().toLowerCase().replace(/\s+/g, "");
+    const all = G.FAIRY_RINGS.map((r) => {
+      const [missing, notes] = r.req ? a.check(r.req) : [[], []];
+      return { r, ok: missing.length === 0, missing, notes };
+    });
+    const regions = [...new Set(G.FAIRY_RINGS.map((r) => r.region))].sort();
+    const counts = { all: all.length, ok: all.filter((x) => x.ok).length };
+    for (const reg of regions) counts["r:" + reg] = all.filter((x) => x.r.region === reg).length;
+    chips($("fairy-chips"), [["all", "All"], ["ok", "Usable"]].concat(regions.map((reg) => ["r:" + reg, reg])), f, counts,
+      (k) => { state.ui.fairy = k; save(); renderFairy(); });
+    let rows = all;
+    if (f === "ok") rows = rows.filter((x) => x.ok);
+    if (f.startsWith("r:")) rows = rows.filter((x) => x.r.region === f.slice(2));
+    if (search) {
+      rows = rows.filter(({ r }) => r.code.toLowerCase() === search ||
+        (r.code + " " + r.region + " " + r.place + " " + r.poi).toLowerCase().replace(/\s+/g, "").includes(search));
+    }
+    // basic access: Fairytale I done (Fairytale II only needs to be started, which we can't see)
+    const ft1 = a.questDone("Fairytale I - Growing Pains"), ft2 = a.questDone("Fairytale II - Cure a Queen");
+    $("fairy-status").innerHTML = ft1 || ft2
+      ? `${ft2 ? "Fairytale II done" : "Fairytale I done — you also need Fairytale II <b>started</b> (to the Fairy Godfather's permission)"}. ` +
+        `Bring a dramen or lunar staff (not needed after the Elite Lumbridge &amp; Draynor Diary).`
+      : `<span class="warn">To use fairy rings, finish Fairytale I - Growing Pains and start Fairytale II</span> (both need Lost City, Nature Spirit and more).`;
+    $("fairy-list").innerHTML = rows.map(({ r, ok, missing, notes }) => {
+      const label = !ok ? "Locked" : notes.length || r.note ? "Check" : "Ready";
+      const cls = label === "Ready" ? "is-ready" : label === "Locked" ? "is-locked" : "is-close";
+      const sub = `${statusBadge(label)}<span>${esc(r.region)}</span>` +
+        (!ok ? `<span>· needs ${esc(missing.join(", "))}</span>` : notes.length ? `<span>· ${esc(notes.join(", "))}</span>` : "");
+      const body = `<dl>
+          <dt>Nearby</dt><dd>${esc(r.poi)}</dd>
+          <dt>Requires</dt><dd>${r.req ? reqList(r.req) : "Nothing extra"}</dd>
+          ${r.note ? `<dt>Note</dt><dd>${esc(r.note)}</dd>` : ""}
+        </dl><a class="wiki" href="${wikiUrl("Fairy ring " + r.code)}" target="_blank" rel="noopener">Open wiki page ↗</a>`;
+      const icon = `<span class="ring-code" aria-label="Code ${r.code.split("").join(" ")}">${r.code.split("").map((c) => `<b>${c}</b>`).join("")}</span>`;
+      return itemHtml({ id: r.code, kind: "fairy", cls, title: r.place, sub, body, icon });
+    }).join("") || `<p class="hint">No fairy rings match.</p>`;
+  }
+  $("fairy-search").addEventListener("input", () => renderFairy());
+  wireList($("fairy-list"), "fairy", () => {});
+
   // ================================================================ refresh everything
   let refreshTimer = null;
   function scheduleRefresh() {
@@ -920,6 +964,7 @@
     renderTrees();
     renderPets();
     renderGuilds();
+    renderFairy();
   }
 
   // ================================================================ SYNC (hiscores + WikiSync)

@@ -348,3 +348,14 @@ img.ico { padding: 3px; image-rendering: auto; }
 
 /* 11 tabs: on narrower desktops keep them centred but never clipped */
 @media (min-width: 900px) { .tabs { justify-content: safe center; overflow-x: auto; } }
+
+/* ---------- fairy rings */
+.ring-code {
+  flex: none; display: flex; gap: 3px; margin-left: 10px; margin-right: -4px;
+}
+.ring-code b {
+  display: grid; place-items: center; width: 24px; height: 32px; border-radius: 7px;
+  background: var(--header); color: #fd8d43; font: 800 0.95rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.item.has-icon .ring-code ~ .expand { padding-left: 12px; }
+#view-fairy .item.has-icon .body { padding-left: 14px; }

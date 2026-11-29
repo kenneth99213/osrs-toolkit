@@ -37,6 +37,7 @@
     <button data-tab="trees"><svg viewBox="0 0 24 24"><path d="M12 21v-6M12 15c-4 0-7-2.5-7-6a7 7 0 0114 0c0 3.5-3 6-7 6z"/><path d="M9 21h6"/></svg><span>Trees</span></button>
     <button data-tab="pets"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="16" rx="4.5" ry="3.8"/><circle cx="6" cy="10.5" r="1.8"/><circle cx="18" cy="10.5" r="1.8"/><circle cx="9.3" cy="6.5" r="1.8"/><circle cx="14.7" cy="6.5" r="1.8"/></svg><span>Pets</span></button>
     <button data-tab="guilds"><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 3.5L16 11H5"/></svg><span>Guilds</span></button>
+    <button data-tab="fairy"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="15" rx="8" ry="4"/><circle cx="4.5" cy="14" r="1.2"/><circle cx="19.5" cy="14" r="1.2"/><circle cx="8" cy="18.4" r="1.2"/><circle cx="16" cy="18.4" r="1.2"/><path d="M12 3l1.2 3 3 .3-2.3 2 .7 3-2.6-1.6L9.4 11l.7-3-2.3-2 3-.3z"/></svg><span>Fairy</span></button>
     <button data-tab="alch"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 8v8M9.5 10.5h4a1.5 1.5 0 010 3h-3a1.5 1.5 0 000 3h4"/></svg><span>Alch</span></button>
   </nav>
 
@@ -168,6 +169,17 @@
       </div>
       <ul class="list" id="guild-list"></ul>
       <p class="hint">Tap a guild for its location, requirements, how to get there and what's inside.</p>
+    </section>
+
+    <!-- FAIRY RINGS -->
+    <section class="view" id="view-fairy">
+      <div class="toolbar">
+        <input type="search" id="fairy-search" placeholder="Search a code (e.g. AJR) or a place" autocomplete="off" autocapitalize="characters">
+        <div class="chips" id="fairy-chips"></div>
+      </div>
+      <p class="hint" id="fairy-status"></p>
+      <ul class="list" id="fairy-list"></ul>
+      <p class="hint">All 55 working codes. Tap a ring for what's nearby and any extra requirements.</p>
     </section>
 
     <!-- ALCH -->
