@@ -13,6 +13,7 @@ An installable web app for Old School RuneScape. It works on your phone and your
 - **Pets**: a checklist of all 83 pets (72 collection-log pets plus 11 generic ones) with drop rates. After a hiscores sync, boss pets show your kill count and how unlucky you've been.
 - **Guilds**: all 14 guilds with location, entry requirements (checked against your levels and quests), how to get there and what's inside.
 - **Fairy rings**: all 55 working fairy ring codes, searchable by code or place, grouped by region, with what's nearby and any extra quest or level needed.
+- **GE**: live Grand Exchange prices for every tradeable item — search, most traded, most valuable, best margins (after the 2% tax), a 7-day price chart per item, and a ★ watchlist.
 - **Alch**: a live, ranked list of the most profitable items to high alch, refreshed every minute from the OSRS Wiki's real-time prices.
 
 Your levels and ticks are saved in your browser. Nothing is uploaded anywhere.

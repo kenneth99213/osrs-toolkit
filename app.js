@@ -14,7 +14,7 @@
     v: 1, levels: {}, xp: {}, done: [], diaryDone: [], kc: {},
     rsn: "", proxy: "", autoSync: false, lastSync: null,
     ui: { tab: "next", quests: "notdone", diaries: "notdone", pvm: "all" },
-    timers: {}, timerSeed: {}, pets: [],
+    timers: {}, timerSeed: {}, pets: [], geWatch: [],
     alch: { minProfit: 1, minVol: 0, mode: "instant", sort: "profit", members: true },
   });
   let state = load();
@@ -55,7 +55,7 @@
   }
 
   // ================================================================ tabs
-  const TABS = ["next", "stats", "quests", "diaries", "pvm", "slayer", "potions", "trees", "pets", "guilds", "fairy", "alch"];
+  const TABS = ["next", "stats", "quests", "diaries", "pvm", "slayer", "potions", "trees", "pets", "guilds", "fairy", "ge", "alch"];
   function showTab(tab, push) {
     if (!TABS.includes(tab)) tab = "next";
     state.ui.tab = tab;
@@ -67,6 +67,7 @@
     });
     if (push && location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
     if (tab === "alch") alchStart();
+    if (tab === "ge") geStart();
     window.scrollTo({ top: 0 });
     const btn = document.querySelector(`#tabs button[data-tab="${tab}"]`);
     if (btn && btn.scrollIntoView) btn.scrollIntoView({ block: "nearest", inline: "center" });
@@ -109,7 +110,7 @@
   }
 
   // expanding rows: remember which are open per list
-  const openRows = { quest: new Set(), diary: new Set(), pvm: new Set(), potion: new Set(), tree: new Set(), slayer: new Set(), pet: new Set(), guild: new Set(), fairy: new Set() };
+  const openRows = { quest: new Set(), diary: new Set(), pvm: new Set(), potion: new Set(), tree: new Set(), slayer: new Set(), pet: new Set(), guild: new Set(), fairy: new Set(), ge: new Set() };
   function wireList(el, kind, onTick) {
     el.onclick = (e) => {
       const item = e.target.closest(".item");
@@ -124,13 +125,13 @@
       }
     };
   }
-  function itemHtml({ id, kind, ticked, cls, title, sub, body, icon }) {
+  function itemHtml({ id, kind, ticked, cls, title, sub, body, icon, right }) {
     const open = openRows[kind].has(id);
     const tick = ticked === undefined ? "" :
       `<button class="tick" aria-pressed="${ticked}" aria-label="${ticked ? "Mark not done" : "Mark done"}"><span></span></button>`;
     return `<li class="item ${cls}${open ? " open" : ""}${icon ? " has-icon" : ""}" data-id="${esc(id)}">
       <div class="item-head">${tick}${icon || ""}
-        <button class="expand" aria-expanded="${open}"><span class="title">${esc(title)}</span><span class="sub">${sub}</span></button>
+        <button class="expand" aria-expanded="${open}"><span class="title">${esc(title)}</span><span class="sub">${sub}</span></button>${right || ""}
       </div><div class="body">${body}</div></li>`;
   }
 
@@ -1085,7 +1086,7 @@
       state.done = done.map((q) => (q === "Hero's Quest" ? "Heroes' Quest" : q));
       state.diaryDone = diaryDone;
       state.kc = desktop ? {} : data.kc || {};
-      if (!desktop) { state.pets = data.pets || []; state.timers = data.timers || {}; state.timerSeed = data.timerSeed || {}; }
+      if (!desktop) { state.pets = data.pets || []; state.timers = data.timers || {}; state.timerSeed = data.timerSeed || {}; state.geWatch = data.geWatch || []; }
       if (data.username || data.rsn) state.rsn = data.username || data.rsn;
       save(); skillsBuilt = false; $("rsn").value = state.rsn; refresh();
       toast(desktop ? "Imported from the desktop app" : "Backup restored");
@@ -1136,11 +1137,13 @@
       alch.updated = new Date();
       alch.error = null;
       renderAlch();
+      renderGE();
     } catch (e) {
       alch.error = navigator.onLine === false ? "You're offline" : `Couldn't load prices (${why(e)})`;
     }
     alch.fetching = false;
     alchStatus();
+    geStatus(ge.lastTotal);
   }
 
   function natureRunePrice() {
@@ -1221,11 +1224,189 @@
   setInterval(() => {
     if (!alch.started || document.visibilityState !== "visible") return;
     if (!alch.fetching && Date.now() >= alch.next) alchFetch();
-    else alchStatus();
+    else { alchStatus(); geStatus(ge.lastTotal); }
   }, 1000);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && alch.started && Date.now() >= alch.next) alchFetch();
   });
+
+  // ================================================================ GRAND EXCHANGE
+  // Uses the same price feed as the alch tracker (OSRS Wiki real-time prices), so nothing is downloaded twice.
+  const GE_PAGE = 100;
+  const BOND_ID = 13190; // Old school bonds are tax-free
+  const ge = { started: false, limit: GE_PAGE, charts: {} };
+  const geTax = (id, price) => (!price || price < 50 || id === BOND_ID) ? 0 : Math.min(Math.floor(price * 0.02), 5000000);
+
+  function geStart() {
+    if (!ge.started) {
+      ge.started = true;
+      $("ge-search").addEventListener("input", () => { ge.limit = GE_PAGE; renderGE(); });
+      wireList($("ge-list"), "ge", () => {});       // tap a row to open it
+      $("ge-list").addEventListener("click", onGeClick); // stars, "show more", and loading the chart
+    }
+    alchStart();      // starts (or reuses) the shared price feed
+    renderGE();
+  }
+
+  function geRows() {
+    if (!alch.mapping) return [];
+    const now = Date.now() / 1000;
+    const watch = new Set(state.geWatch || []);
+    const rows = [];
+    for (const item of alch.mapping) {
+      const p = alch.latest[item.id] || {};
+      const h = alch.hourly[item.id] || {};
+      const high = p.high || null, low = p.low || null;
+      const tax = geTax(item.id, high);
+      const margin = high && low ? high - tax - low : null;
+      rows.push({
+        id: item.id, name: item.name, icon: item.icon, examine: item.examine || "", members: !!item.members,
+        limit: item.limit || null, highalch: item.highalch || null, high, low,
+        highAge: p.highTime ? now - p.highTime : null, lowAge: p.lowTime ? now - p.lowTime : null,
+        tax, margin, roi: margin !== null && low ? (margin / low) * 100 : null,
+        volume: (h.highPriceVolume || 0) + (h.lowPriceVolume || 0), watched: watch.has(item.id),
+        value: high || low || 0,
+      });
+    }
+    return rows;
+  }
+
+  function sparkline(points) {
+    // points: [{t, hi, lo}] -> small SVG with the buy (hi) and sell (lo) lines
+    const vals = points.flatMap((p) => [p.hi, p.lo]).filter((v) => v);
+    if (vals.length < 2) return `<p class="hint">Not enough recent trades for a chart.</p>`;
+    const min = Math.min(...vals), max = Math.max(...vals), W = 300, H = 70, pad = 4;
+    const t0 = points[0].t, t1 = points[points.length - 1].t || t0 + 1;
+    const x = (t) => pad + ((t - t0) / (t1 - t0 || 1)) * (W - 2 * pad);
+    const y = (v) => H - pad - ((v - min) / (max - min || 1)) * (H - 2 * pad);
+    const path = (key) => {
+      let d = "", pen = false;
+      for (const p of points) {
+        if (!p[key]) { pen = false; continue; }
+        d += `${pen ? "L" : "M"}${x(p.t).toFixed(1)},${y(p[key]).toFixed(1)}`; pen = true;
+      }
+      return d;
+    };
+    const first = points.find((p) => p.hi || p.lo), last = [...points].reverse().find((p) => p.hi || p.lo);
+    const a = first.hi || first.lo, b = last.hi || last.lo;
+    const change = a ? ((b - a) / a) * 100 : 0;
+    return `<div class="spark">
+        <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Price over the last 7 days">
+          <path d="${path("lo")}" class="lo"/><path d="${path("hi")}" class="hi"/></svg>
+        <div class="spark-meta"><span><i class="k hi"></i>Buy</span><span><i class="k lo"></i>Sell</span>
+          <span>7d low ${fmt(min)} · high ${fmt(max)}</span>
+          <span class="${change >= 0 ? "up" : "down"}">${change >= 0 ? "▲" : "▼"} ${Math.abs(change).toFixed(1)}% this week</span></div>
+      </div>`;
+  }
+
+  async function loadChart(id) {
+    if (ge.charts[id]) return;
+    ge.charts[id] = `<p class="hint">Loading 7-day chart…</p>`;
+    paintChart(id);
+    try {
+      const data = await fetchJson(`${PRICES}/timeseries?timestep=1h&id=${id}`, false);
+      const pts = (data.data || []).slice(-168).map((d) => ({ t: d.timestamp, hi: d.avgHighPrice, lo: d.avgLowPrice }));
+      ge.charts[id] = sparkline(pts);
+    } catch (e) {
+      ge.charts[id] = `<p class="hint">Couldn't load the chart (${esc(why(e))}).</p>`;
+      setTimeout(() => { delete ge.charts[id]; }, 30000); // allow a retry later
+    }
+    paintChart(id);
+  }
+  function paintChart(id) {
+    const el = document.querySelector(`#ge-list .item[data-id="${id}"] .chart`);
+    if (el) el.innerHTML = ge.charts[id] || "";
+  }
+
+  function onGeClick(e) {
+    const star = e.target.closest("[data-star]");
+    if (star) {
+      const id = +star.dataset.star;
+      state.geWatch = state.geWatch || [];
+      const i = state.geWatch.indexOf(id);
+      if (i >= 0) state.geWatch.splice(i, 1); else state.geWatch.push(id);
+      save(); renderGE();
+      toast(i >= 0 ? "Removed from your watchlist" : "★ Added to your watchlist");
+      return;
+    }
+    if (e.target.closest("[data-more]")) { ge.limit += GE_PAGE; renderGE(); return; }
+    const exp = e.target.closest(".expand");
+    if (exp) {
+      const item = exp.closest(".item");
+      setTimeout(() => { if (item.classList.contains("open")) loadChart(+item.dataset.id); }, 0);
+    }
+  }
+
+  function renderGE() {
+    if (!ge.started) return;
+    const f = state.ui.ge || "traded";
+    const all = geRows();
+    const search = $("ge-search").value.trim().toLowerCase();
+    const watchN = all.filter((r) => r.watched).length;
+    chips($("ge-chips"), [["traded", "Most traded"], ["watch", `★ Watchlist`], ["value", "Most valuable"],
+      ["margin", "Best margins"], ["az", "A–Z"]], f, { watch: watchN },
+      (k) => { state.ui.ge = k; ge.limit = GE_PAGE; save(); renderGE(); });
+    let rows = all;
+    if (search) {
+      rows = rows.filter((r) => r.name.toLowerCase().includes(search));
+      // exact and starts-with matches first
+      rows.sort((a, b) => {
+        const an = a.name.toLowerCase(), bn = b.name.toLowerCase();
+        const rank = (n) => (n === search ? 0 : n.startsWith(search) ? 1 : 2);
+        return rank(an) - rank(bn) || b.volume - a.volume;
+      });
+    }
+    if (f === "watch") rows = rows.filter((r) => r.watched);
+    if (!search) {
+      if (f === "traded" || f === "watch") rows.sort((a, b) => b.volume - a.volume);
+      if (f === "value") rows.sort((a, b) => b.value - a.value);
+      // margins: only items that actually trade, so the list isn't full of dead items
+      if (f === "margin") rows = rows.filter((r) => r.margin !== null && r.volume >= 50).sort((a, b) => b.margin - a.margin);
+      if (f === "az") rows.sort((a, b) => a.name.localeCompare(b.name));
+    }
+    const total = rows.length;
+    const shown = rows.slice(0, ge.limit);
+    $("ge-list").innerHTML = shown.map((r) => {
+      const price = r.high || r.low;
+      const sub = `<span>Buy <b>${fmt(r.high)}</b></span><span>· Sell <b>${fmt(r.low)}</b></span>` +
+        `<span>· ${r.volume ? fmt(r.volume) + " traded/hr" : "no trades this hour"}</span>`;
+      const marginTxt = r.margin === null ? "—" :
+        `<b class="${r.margin >= 0 ? "pos" : "neg"}">${r.margin >= 0 ? "+" : ""}${fmt(r.margin)}</b>` +
+        (r.roi !== null ? ` <span class="muted">(${r.roi.toFixed(2)}%)</span>` : "");
+      const body = `<div class="ge-grid">
+          <div><span>Instant buy</span><b>${fmt(r.high)}</b><small>${ago(r.highAge)}</small></div>
+          <div><span>Instant sell</span><b>${fmt(r.low)}</b><small>${ago(r.lowAge)}</small></div>
+          <div><span>Margin after tax</span>${marginTxt}<small>tax ${fmt(r.tax)}</small></div>
+          <div><span>Buy limit</span><b>${fmt(r.limit)}</b><small>per 4 hours</small></div>
+          <div><span>Volume</span><b>${fmt(r.volume)}</b><small>last hour</small></div>
+          <div><span>High alch</span><b>${fmt(r.highalch)}</b><small>${r.members ? "Members" : "F2P"}</small></div>
+        </div>
+        <div class="chart">${ge.charts[r.id] || ""}</div>
+        ${r.examine ? `<p class="examine">“${esc(r.examine)}”</p>` : ""}
+        <div class="row wrap ge-actions">
+          <button class="btn ${r.watched ? "" : "primary"}" data-star="${r.id}">${r.watched ? "★ Remove from watchlist" : "☆ Add to watchlist"}</button>
+          <a class="btn" href="https://prices.runescape.wiki/osrs/item/${r.id}" target="_blank" rel="noopener">Price history ↗</a>
+          <a class="btn" href="${wikiUrl(r.name)}" target="_blank" rel="noopener">Wiki ↗</a>
+        </div>`;
+      const title = (r.watched ? "★ " : "") + r.name;
+      return itemHtml({ id: String(r.id), kind: "ge", cls: r.watched ? "is-watched" : "", title, sub, body,
+                        icon: iconHtml(r.name, [r.icon], r.name), right: `<span class="ge-price">${fmt(price)}</span>` });
+    }).join("") +
+      (total > shown.length ? `<li class="more-row"><button class="btn" data-more="1">Show ${Math.min(GE_PAGE, total - shown.length)} more of ${fmt(total - shown.length)}</button></li>` : "") ||
+      (alch.mapping ? `<p class="hint">${f === "watch" && !search ? "Your watchlist is empty — open an item and tap ☆ Add to watchlist." : "No items match."}</p>` : "");
+    ge.lastTotal = total;
+    geStatus(total);
+  }
+
+  function geStatus(total) {
+    if (!ge.started) return;
+    const parts = [];
+    if (alch.mapping) parts.push(`${fmt(total === undefined ? alch.mapping.length : total)} items`);
+    if (alch.updated) parts.push(`prices updated ${alch.updated.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
+    parts.push(alch.fetching ? "loading…" : `refresh in ${Math.max(0, Math.round((alch.next - Date.now()) / 1000))}s`);
+    if (alch.error) parts.push(`⚠ ${alch.error}`);
+    $("ge-status").textContent = parts.join(" · ");
+  }
 
   // another tab/window changed the saved data: pick it up instead of overwriting it
   window.addEventListener("storage", (e) => {

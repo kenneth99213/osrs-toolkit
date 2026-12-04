@@ -359,3 +359,28 @@ img.ico { padding: 3px; image-rendering: auto; }
 }
 .item.has-icon .ring-code ~ .expand { padding-left: 12px; }
 #view-fairy .item.has-icon .body { padding-left: 14px; }
+
+/* ---------- grand exchange */
+.ge-price { flex: none; padding-right: 14px; font-weight: 800; font-size: 1rem; color: var(--accent); white-space: nowrap; }
+#ge-list .sub b { color: var(--ink); font-weight: 600; }
+#ge-list .item.has-icon .body { padding-left: 14px; }
+.ge-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.ge-grid > div { background: var(--surface-2); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; min-width: 0; }
+.ge-grid span { color: var(--muted); font-size: 0.75rem; }
+.ge-grid b { font-size: 1rem; }
+.ge-grid small { color: var(--muted); font-size: 0.72rem; }
+.ge-grid .pos { color: var(--ready); }
+.ge-grid .neg, .spark .down { color: var(--bad); }
+.spark .up { color: var(--ready); }
+.spark svg { width: 100%; height: 80px; display: block; background: var(--surface-2); border-radius: 10px; }
+.spark path { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.spark path.hi, .spark i.hi { stroke: var(--accent); background: var(--accent); }
+.spark path.lo, .spark i.lo { stroke: var(--muted); background: var(--muted); }
+.spark-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.78rem; color: var(--muted); margin-top: 6px; }
+.spark-meta i.k { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+.examine { color: var(--muted); font-style: italic; font-size: 0.85rem; margin: 10px 0 0; }
+.ge-actions { margin-top: 10px; }
+.ge-actions .btn { text-decoration: none; color: inherit; }
+.ge-actions .btn.primary { color: var(--accent-ink); }
+.more-row { list-style: none; text-align: center; padding: 8px 0 4px; }
+@media (max-width: 420px) { .ge-grid { grid-template-columns: repeat(2, 1fr); } }
